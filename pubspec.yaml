@@ -1,0 +1,45 @@
+name: absensi_pst_babel
+description: Aplikasi Absensi Petugas PST Babel
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  mobile_scanner: ^5.1.1
+  
+  # HTTP requests
+  http: ^1.2.0
+
+  # Simpan token login secara aman
+  flutter_secure_storage: ^9.0.0
+
+
+  # Kamera & pilih foto
+  image_picker: ^1.1.2
+
+  # GPS / lokasi
+  geolocator: ^13.0.1
+
+  # Format tanggal Bahasa Indonesia
+  intl: ^0.19.0
+
+  # Icon tambahan
+  cupertino_icons: ^1.0.6
+  
+  # Font profesional (TAMBAHKAN INI)
+  google_fonts: ^6.3.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/logo-pst.png
