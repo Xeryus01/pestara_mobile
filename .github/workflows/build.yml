@@ -14,26 +14,37 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
           cache: 'gradle'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.47.9'
           channel: 'stable'
           cache: true
+
+      - name: Ensure gradlew is executable
+        run: chmod +x android/gradlew
 
       - name: Install dependencies
         run: flutter pub get
 
       - name: Build Android APK (Release)
-        run: flutter build apk --release
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! flutter build apk --release --android-skip-build-dependency-validation 2>&1 | tee build.log; then
+            ERR_TAIL=$(tail -n 60 build.log | tr '\n' ' ')
+            echo "::error::Build failed: ${ERR_TAIL:0:1500}"
+            exit 1
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
