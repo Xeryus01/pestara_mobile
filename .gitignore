@@ -52,3 +52,11 @@ app.*.map.json
 /ios/Flutter/flutter_export_environment.sh
 /ios/Flutter/ephemeral/
 /macos/Flutter/ephemeral/
+
+# Android release signing
+/android/key.properties
+*.jks
+*.keystore
+
+# iOS CocoaPods
+/ios/Pods/
