@@ -1,4 +1,4 @@
-name: Build Flutter Android APK
+name: Build Flutter Mobile (APK, AAB, IPA)
 
 on:
   push:
@@ -9,7 +9,7 @@ on:
 
 jobs:
   build-android:
-    name: Build Release APK
+    name: Build Release APK & AAB
     runs-on: ubuntu-latest
 
     steps:
@@ -33,6 +33,27 @@ jobs:
       - name: Ensure gradlew is executable
         run: chmod +x android/gradlew
 
+      - name: Configure Android Release Signing
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+            cat <<EOF > android/key.properties
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=upload-keystore.jks
+          EOF
+            echo "Release keystore configured."
+          else
+            echo "No release keystore secrets found; using debug signing."
+          fi
+
       - name: Install dependencies
         run: flutter pub get
 
@@ -40,9 +61,19 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          if ! flutter build apk --release --android-skip-build-dependency-validation 2>&1 | tee build.log; then
-            ERR_TAIL=$(tail -n 60 build.log | tr '\n' ' ')
-            echo "::error::Build failed: ${ERR_TAIL:0:1500}"
+          if ! flutter build apk --release --android-skip-build-dependency-validation 2>&1 | tee build-apk.log; then
+            ERR_TAIL=$(tail -n 60 build-apk.log | tr '\n' ' ')
+            echo "::error::APK build failed: ${ERR_TAIL:0:1500}"
+            exit 1
+          fi
+
+      - name: Build Android App Bundle (AAB)
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! flutter build appbundle --release --android-skip-build-dependency-validation 2>&1 | tee build-aab.log; then
+            ERR_TAIL=$(tail -n 60 build-aab.log | tr '\n' ' ')
+            echo "::error::AAB build failed: ${ERR_TAIL:0:1500}"
             exit 1
           fi
 
@@ -51,4 +82,72 @@ jobs:
         with:
           name: pestara-mobile-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
+
+      - name: Upload AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pestara-mobile-release-aab
+          path: build/app/outputs/bundle/release/app-release.aab
+          retention-days: 30
+
+  build-ios:
+    name: Build iOS IPA
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.9'
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Precache iOS artifacts
+        run: flutter precache --ios
+
+      - name: Generate iOS config and install CocoaPods
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! flutter build ios --config-only --no-codesign 2>&1 | tee pod-install.log; then
+            ERR_TAIL=$(tail -n 60 pod-install.log | tr '\n' ' ')
+            echo "::error::iOS config-only failed: ${ERR_TAIL:0:1500}"
+            exit 1
+          fi
+          if ! (cd ios && pod install --repo-update) 2>&1 | tee -a pod-install.log; then
+            ERR_TAIL=$(tail -n 60 pod-install.log | tr '\n' ' ')
+            echo "::error::pod install failed: ${ERR_TAIL:0:1500}"
+            exit 1
+          fi
+
+      - name: Build iOS Release (No Codesign)
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! flutter build ios --release --no-codesign 2>&1 | tee build-ios.log; then
+            ERR_TAIL=$(tail -n 60 build-ios.log | tr '\n' ' ')
+            echo "::error::iOS build failed: ${ERR_TAIL:0:1500}"
+            exit 1
+          fi
+
+      - name: Package IPA
+        shell: bash
+        run: |
+          mkdir -p build/ios/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ios/ipa/Payload/
+          (cd build/ios/ipa && zip -r -y pestara-mobile-unsigned.ipa Payload)
+          ls -lh build/ios/ipa/pestara-mobile-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pestara-mobile-ios-ipa
+          path: build/ios/ipa/pestara-mobile-unsigned.ipa
           retention-days: 30
